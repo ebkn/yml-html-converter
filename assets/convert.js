@@ -1,6 +1,7 @@
 $(function() {
   let reader = new FileReader();
   let $output = $("#output");
+  let structureHash = {};
 
   // import structure.yml
   $("#input_structure_yaml").change(function(e) {
@@ -8,9 +9,7 @@ $(function() {
     reader.readAsText(file);
     reader.onload = function() {
       let text = reader.result;
-      let hash = jsyaml.load(text);
-      tags = createTags(hash);
-      $output.append(tags);
+      structureHash = jsyaml.load(text);
     };
   });
 
@@ -21,46 +20,59 @@ $(function() {
     reader.onload = function() {
       let text = reader.result;
       let hash = jsyaml.load(text);
-      insertElement(hash);
+      $output.append(createTag(hash));
     };
   });
 
-  function createTags(hash, size=1) {
-    var tags = '';
-    var keys = Object.keys(hash);
+  // create tags (return HTML tags)
+  function createTag(phash, shash=structureHash, size=1) {
+    let tags = '';
+    let skeys = Object.keys(shash);
+    let pkeys = Object.keys(phash);
 
-    for (var i=0; i<keys.length; i++) {
-      if (isObject(hash[keys[i]])) {
-        tags += `<div class="${keys[i]}">`;
-        tags += createTags(hash[keys[i]], size+1);
-        tags += '</div>';
+    for (var s=0; s<skeys.length; s++) {
+      tags += `<div class="${skeys[s]} block">`;
+      if (shash[skeys[s]]["title"] !== undefined) tags += `<h${size}>${shash[skeys[s]]["title"]}</h${size}>`;
+      if (phash[pkeys[s]] instanceof Array) {
+        for (let pary of phash[pkeys[s]]) {
+          tags += `
+            <div class="ary">
+              ${createTag(pary, shash[skeys[s]], size+1)}
+            </div>`;
+        }
+      } else if (shash[skeys[s]] instanceof Object) {
+        let nestedsKeys = Object.keys(shash[skeys[s]]);
+        for (let nkey of nestedsKeys) {
+          let pobj = phash[pkeys[s]][nkey];
+          let sobj = shash[skeys[s]][nkey];
+
+          if (pobj === undefined) {
+            continue;
+          } else if (pobj instanceof Array) {
+            for (let obj of pobj) {
+              tags += `
+                <div class="ary">
+                  ${createTag(obj, sobj, size+1)}
+                </div>`;
+            }
+          } else if (pobj instanceof Object){
+            tags += createTag(pobj, sobj, size+1);
+         } else {
+            tags += `
+              <h${size+1}>${sobj}</h${size+1}>
+              <p>${pobj}</p>
+            `;
+          }
+        }
       } else {
-        tags += `
-          <div class="${keys[i]}">
-            <h${size}>${hash[keys[i]]}</h${size}>
-          </div>`;
+        if (phash[pkeys[s]] !== undefined) {
+          tags += `<h${size}>${shash[pkeys[s]]}</h${size}>`;
+          tags += `<p>${phash[pkeys[s]]}</p>`;
+        }
       }
+      tags += '</div>';
     }
 
     return tags;
-  }
-
-  function insertElement(hash, size=1) {
-    var keys = Object.keys(hash);
-
-    for (var i=0; i<keys.length; i++) {
-      if (isObject(hash[keys[i]])) {
-        insertElement(hash[keys[i]], size+1);
-      } else {
-        if ($(`.${keys[i]} h${size}`) == "") alert(`structure.ymlに${keys[i]}は存在しません`);
-
-        var element = `<p>${hash[keys[i]]}</p>`;
-        $(element).insertAfter(`.${keys[i]} h${size}`);
-      }
-    }
-  }
-
-  function isObject(obj) {
-    return (obj instanceof Object && !(obj instanceof Array)) ? true : false;
   }
 });
